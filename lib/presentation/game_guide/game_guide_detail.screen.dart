@@ -93,6 +93,12 @@ class _GameGuideDetailScreenState extends State<GameGuideDetailScreen>
             });
           },
           onNavigationRequest: (request) {
+            if (_isBlankPage(Uri.tryParse(request.url))) {
+              return request.isMainFrame
+                  ? NavigationDecision.prevent
+                  : NavigationDecision.navigate;
+            }
+
             if (!_hasFinishedInitialLoad) {
               return NavigationDecision.navigate;
             }
@@ -255,9 +261,16 @@ class _GameGuideDetailScreenState extends State<GameGuideDetailScreen>
     ''');
   }
 
+  bool _isBlankPage(Uri? uri) =>
+      uri != null && uri.scheme == 'about' && uri.path == 'blank';
+
   Future<void> _confirmAndOpenExternal(String url) async {
     final uri = Uri.tryParse(url);
-    if (uri == null || !mounted || !_isForeground || _externalLinkPending) {
+    if (uri == null ||
+        _isBlankPage(uri) ||
+        !mounted ||
+        !_isForeground ||
+        _externalLinkPending) {
       return;
     }
     final articleRoute = ModalRoute.of(context);
