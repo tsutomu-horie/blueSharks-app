@@ -24,22 +24,49 @@ class UpdateWallpaperController extends GetxController {
   static const usesMemberProfiles = AppEnvironment.name == 'test';
   final MemberProvider _memberProvider;
 
-  Future<String?> profileWallpaper(Member member) async {
-    if (profileImageLoading.value) return null;
-    profileImageLoading.value = true;
+  static String _nameKey(String name) =>
+      name.toLowerCase().replaceAll(RegExp(r'[\s\u3000]+'), '');
+
+  static String _positionKey(String position) =>
+      position.toLowerCase().replaceAll(RegExp(r'[\s_\-\u3000]+'), '');
+
+  Future<String> profileWallpaper(Member wallpaper) async {
+    final name = _nameKey(wallpaper.title.rendered);
+    final position = _positionKey(wallpaper.categorySlug ?? '');
+    if (name.isEmpty || position.isEmpty) return wallpaper.link;
+
     try {
-      final detail = await _memberProvider.renewal.memberDetail(member);
-      final image = detail.custom_field?.main_image?.firstOrNull;
-      if (image == null || image.isEmpty) {
-        throw const FormatException('Missing profile header image.');
+      final matches = <int, Member>{};
+      for (var page = 1;; page++) {
+        final categories = await _memberProvider.getCategories(page: page);
+        for (final category in categories) {
+          if (_positionKey(category.slug) != position) continue;
+          for (var memberPage = 1;; memberPage++) {
+            final members = await _memberProvider.getPlayersByCategory(
+                category.id, page: memberPage);
+            for (final member in members) {
+              final english =
+                  _memberProvider.renewal.memberLabels[member.id]?.english ?? '';
+              if (_nameKey(member.title.rendered) == name ||
+                  _nameKey(english) == name) {
+                matches[member.id] = member;
+              }
+            }
+            if (members.length < 100) break;
+          }
+        }
+        if (categories.length < 100) break;
       }
-      return image;
+
+      if (matches.length == 1) {
+        final detail =
+            await _memberProvider.renewal.memberDetail(matches.values.single);
+        return detail.custom_field?.main_image?.firstOrNull ?? wallpaper.link;
+      }
     } catch (_) {
-      if (!isClosed) Get.snackbar('壁紙', 'プロフィール写真を取得できませんでした。');
-      return null;
-    } finally {
-      if (!isClosed) profileImageLoading.value = false;
+      // The admin image remains available if the public member site fails.
     }
+    return wallpaper.link;
   }
 
   @override
@@ -63,7 +90,6 @@ class UpdateWallpaperController extends GetxController {
     'staff': 11,
   };
   // Store both original categories and processed player groups
-  List<WallpaperCategory> _originalCategories = [];
   List<CategorizedPlayerGroup> _allPlayerGroups = [];
 
   final List<String> playerCategory = [LocaleKeys.forward_short.tr, LocaleKeys.back_short.tr, if (usesMemberProfiles) LocaleKeys.staff.tr];
@@ -95,55 +121,20 @@ class UpdateWallpaperController extends GetxController {
   }
 
   Future<void> getWallpaper() async {
-    if (usesMemberProfiles) {
-      isLoading.value = true;
-      loadFailed.value = false;
-      try {
-        _allPlayerGroups = await _loadMemberGroups();
-        if (!isClosed) wallpaperList.assignAll(_allPlayerGroups);
-      } catch (_) {
-        if (!isClosed) loadFailed.value = true;
-      } finally {
-        if (!isClosed) isLoading.value = false;
-      }
-      return;
-    }
-
+    isLoading.value = true;
+    loadFailed.value = false;
     apiProvider.onInit();
 
-    final response = await apiProvider.fetchGalleryPlayer((){
-      getWallpaper();
-    });
-
-    // Store the original response
-    _originalCategories = response;
-    // Process and store all player groups
-    _allPlayerGroups = processWallpaperCategories(_originalCategories);
-    // Set initial wallpaper list
-    wallpaperList.value = filterPlayerGroups(_allPlayerGroups);
-    isLoading.value = false;
-
-  }
-  Future<List<CategorizedPlayerGroup>> _loadMemberGroups() async {
-    final positionGroups = <String, List<Member>>{};
-    for (var page = 1;; page++) {
-      final categories = await _memberProvider.getCategories(page: page);
-      for (final category in categories) {
-        final members = <Member>[];
-        for (var memberPage = 1;; memberPage++) {
-          final batch = await _memberProvider.getPlayersByCategory(
-              category.id, page: memberPage);
-          members.addAll(batch);
-          if (batch.length < 100) break;
-        }
-        if (members.isNotEmpty) {
-          final position = category.slug.toLowerCase().replaceAll('-', ' ');
-          positionGroups.putIfAbsent(position, () => []).addAll(members);
-        }
-      }
-      if (categories.length < 100) break;
+    try {
+      final response = await apiProvider.fetchGalleryPlayer(() {});
+      if (isClosed) return;
+      _allPlayerGroups = processWallpaperCategories(response);
+      wallpaperList.assignAll(filterPlayerGroups(_allPlayerGroups));
+    } catch (_) {
+      if (!isClosed) loadFailed.value = true;
+    } finally {
+      if (!isClosed) isLoading.value = false;
     }
-    return _groupPositions(positionGroups);
   }
 
   void onSelectPosition(String selectedPos) {
@@ -176,7 +167,8 @@ class UpdateWallpaperController extends GetxController {
         );
       }).toList();
 
-      positionGroups[category.name.toLowerCase()] = members;
+      final position = category.name.toLowerCase().trim().replaceAll('-', ' ');
+      positionGroups.putIfAbsent(position, () => []).addAll(members);
     }
 
     return _groupPositions(positionGroups);
