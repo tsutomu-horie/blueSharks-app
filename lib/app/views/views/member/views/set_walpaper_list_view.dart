@@ -148,7 +148,7 @@ class SetWalpaperListView extends GetView {
                                           await precacheImage(
                                             CachedNetworkImageProvider(preferred),
                                             context,
-                                            onError: (_, _) => imageFailed = true,
+                                            onError: (_, __) => imageFailed = true,
                                           ).timeout(
                                             const Duration(seconds: 8),
                                             onTimeout: () => imageFailed = true,
