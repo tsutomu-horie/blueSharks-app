@@ -6,7 +6,6 @@ import 'package:get/get.dart';
 import 'package:koto_blue_sharks/app/views/views/member/views/set_walpaper_list_view.dart';
 import 'package:koto_blue_sharks/app/views/views/custom_text_view.dart';
 import 'package:koto_blue_sharks/generated/locales.g.dart';
-import 'package:koto_blue_sharks/presentation/main/main.screen.dart';
 import 'package:koto_blue_sharks/presentation/profile/mypage/mypage.screen.dart';
 import 'package:koto_blue_sharks/presentation/register/register_email/register_email.screen.dart';
 import 'package:koto_blue_sharks/utils/app_color.dart';
@@ -14,9 +13,11 @@ import 'package:koto_blue_sharks/utils/app_color.dart';
 import 'controllers/update_wallpaper.controller.dart';
 
 class UpdateWallpaperScreen extends GetView<UpdateWallpaperController> {
-  const UpdateWallpaperScreen(this.onSet, this.wallpaperLink, {super.key});
+  const UpdateWallpaperScreen(this.onSet, this.wallpaperLink,
+      {super.key, this.wallpaperName = ''});
 
   final String wallpaperLink;
+  final String wallpaperName;
   final Function(String, String)? onSet;
 
   @override
@@ -115,12 +116,21 @@ class UpdateWallpaperScreen extends GetView<UpdateWallpaperController> {
                   SizedBox(height: 30.w),
                   // Add your list or other content here
                   Obx(() {
+                    if (memberController.loadFailed.value) {
+                      return Center(
+                        child: TextButton(
+                          onPressed: memberController.getWallpaper,
+                          child: const Text('メンバーを取得できませんでした。再試行'),
+                        ),
+                      );
+                    }
                     return !memberController.isLoading.value
                         ? SetWalpaperListView(
                             memberController,
                             isSetWallpaper: true,
                             onSet: onSet,
                             selectedPlayerLink: wallpaperLink,
+                            selectedPlayerName: wallpaperName,
                           )
                         : Column(
                             children: [shimmer(), shimmer(), shimmer()],

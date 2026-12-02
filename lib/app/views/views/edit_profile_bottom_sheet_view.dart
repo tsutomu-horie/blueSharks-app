@@ -204,8 +204,9 @@ void editProfileBottomSheet(FanClubConfirmationController fanclubController,
                                               .value = link;
                                           state.didChange(value);
                                           Get.back();
-                                        }, fanclubController
-                                            .playerLinkController.value),
+                                        }, fanclubController.playerLinkController.value,
+                                            wallpaperName: fanclubController
+                                                .playerNameController.value),
                                         preventDuplicates: false);
                                   },
                                   style: ButtonStyle(
