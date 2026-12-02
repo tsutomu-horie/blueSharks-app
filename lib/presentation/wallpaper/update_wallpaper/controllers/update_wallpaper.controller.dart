@@ -4,17 +4,49 @@ import 'package:koto_blue_sharks/app/data/models/media/media.dart';
 import 'package:koto_blue_sharks/app/data/models/member/member.dart';
 import 'package:koto_blue_sharks/app/providers/gallery/gallery_provider.dart';
 import 'package:koto_blue_sharks/app/providers/media/media_provider.dart';
+import 'package:koto_blue_sharks/app/providers/member/member_provider.dart';
+import 'package:koto_blue_sharks/utils/app_environment.dart';
 import 'package:koto_blue_sharks/app/services/analytics_service.dart';
 import 'package:koto_blue_sharks/generated/locales.g.dart';
 import 'package:koto_blue_sharks/infrastructure/navigation/routes.dart';
-import 'package:koto_blue_sharks/utils/String+extensions.dart';
 
 class UpdateWallpaperController extends GetxController {
+  UpdateWallpaperController({MemberProvider? memberProvider})
+      : _memberProvider = memberProvider ?? MemberProvider();
+
   final selectedPosition = LocaleKeys.all_position.tr.obs;
   final GalleryProvider apiProvider = GalleryProvider();
   final RxList<CategorizedPlayerGroup> wallpaperList = RxList([]);
   final MediaProvider mediaProvider = MediaProvider();
   final isLoading = true.obs;
+  final loadFailed = false.obs;
+  final profileImageLoading = false.obs;
+  static const usesMemberProfiles = AppEnvironment.name == 'test';
+  final MemberProvider _memberProvider;
+
+  Future<String?> profileWallpaper(Member member) async {
+    if (profileImageLoading.value) return null;
+    profileImageLoading.value = true;
+    try {
+      final detail = await _memberProvider.renewal.memberDetail(member);
+      final image = detail.custom_field?.main_image?.firstOrNull;
+      if (image == null || image.isEmpty) {
+        throw const FormatException('Missing profile header image.');
+      }
+      return image;
+    } catch (_) {
+      if (!isClosed) Get.snackbar('壁紙', 'プロフィール写真を取得できませんでした。');
+      return null;
+    } finally {
+      if (!isClosed) profileImageLoading.value = false;
+    }
+  }
+
+  @override
+  void onClose() {
+    _memberProvider.renewal.httpClient.close();
+    super.onClose();
+  }
   final Map<String, materialGlobal.GlobalKey> groupKeys = <String, materialGlobal.GlobalKey>{}.obs;
   final Map<String, int> positionPriority = {
     'prop': 0,
@@ -34,11 +66,11 @@ class UpdateWallpaperController extends GetxController {
   List<WallpaperCategory> _originalCategories = [];
   List<CategorizedPlayerGroup> _allPlayerGroups = [];
 
-  final List<String> playerCategory = [LocaleKeys.forward_short.tr, LocaleKeys.back_short.tr];
-  final List<String> playerCategoryFull = [LocaleKeys.forward.tr, LocaleKeys.back.tr];
+  final List<String> playerCategory = [LocaleKeys.forward_short.tr, LocaleKeys.back_short.tr, if (usesMemberProfiles) LocaleKeys.staff.tr];
+  final List<String> playerCategoryFull = [LocaleKeys.forward.tr, LocaleKeys.back.tr, if (usesMemberProfiles) LocaleKeys.staff.tr];
 
   void addGroupKey(String identifier) {
-    groupKeys[identifier] = materialGlobal.GlobalKey();
+    groupKeys.putIfAbsent(identifier, materialGlobal.GlobalKey.new);
   }
 
   void scrollToGroup(String groupIdentifier) {
@@ -62,7 +94,21 @@ class UpdateWallpaperController extends GetxController {
     AnalyticsService.logPageView(Routes.WALLPAPER_SET_PLAYER);
   }
 
-  void getWallpaper() async {
+  Future<void> getWallpaper() async {
+    if (usesMemberProfiles) {
+      isLoading.value = true;
+      loadFailed.value = false;
+      try {
+        _allPlayerGroups = await _loadMemberGroups();
+        if (!isClosed) wallpaperList.assignAll(_allPlayerGroups);
+      } catch (_) {
+        if (!isClosed) loadFailed.value = true;
+      } finally {
+        if (!isClosed) isLoading.value = false;
+      }
+      return;
+    }
+
     apiProvider.onInit();
 
     final response = await apiProvider.fetchGalleryPlayer((){
@@ -78,6 +124,28 @@ class UpdateWallpaperController extends GetxController {
     isLoading.value = false;
 
   }
+  Future<List<CategorizedPlayerGroup>> _loadMemberGroups() async {
+    final positionGroups = <String, List<Member>>{};
+    for (var page = 1;; page++) {
+      final categories = await _memberProvider.getCategories(page: page);
+      for (final category in categories) {
+        final members = <Member>[];
+        for (var memberPage = 1;; memberPage++) {
+          final batch = await _memberProvider.getPlayersByCategory(
+              category.id, page: memberPage);
+          members.addAll(batch);
+          if (batch.length < 100) break;
+        }
+        if (members.isNotEmpty) {
+          final position = category.slug.toLowerCase().replaceAll('-', ' ');
+          positionGroups.putIfAbsent(position, () => []).addAll(members);
+        }
+      }
+      if (categories.length < 100) break;
+    }
+    return _groupPositions(positionGroups);
+  }
+
   void onSelectPosition(String selectedPos) {
     selectedPosition.value = selectedPos;
     // Filter existing processed data without fetching or reprocessing
@@ -86,10 +154,6 @@ class UpdateWallpaperController extends GetxController {
   }
 
   List<CategorizedPlayerGroup> processWallpaperCategories(List<WallpaperCategory> categories) {
-    const forwardRoles = ['prop', "hooker", "lock", "flanker", "no8"];
-    const backRoles = ["scrumhalf", "standoff", "center", "wing", "fullback", "utility backs"];
-    const staffRoles = ["staff"];
-
     Map<String, List<Member>> positionGroups = {};
 
     // Process each category
@@ -115,6 +179,15 @@ class UpdateWallpaperController extends GetxController {
       positionGroups[category.name.toLowerCase()] = members;
     }
 
+    return _groupPositions(positionGroups);
+  }
+
+  List<CategorizedPlayerGroup> _groupPositions(
+      Map<String, List<Member>> positionGroups) {
+    const forwardRoles = ['prop', "hooker", "lock", "flanker", "no8"];
+    const backRoles = ["scrumhalf", "standoff", "center", "wing", "fullback", "utility backs"];
+    const staffRoles = ["staff"];
+
     // Create and sort forward groups
     List<MemberGroup> forwardGroups = [];
     for (var role in forwardRoles) {
@@ -134,6 +207,19 @@ class UpdateWallpaperController extends GetxController {
           title: role.toUpperCase(),
           players: positionGroups[role]!,
         ));
+      }
+    }
+
+    if (usesMemberProfiles) {
+      for (final entry in positionGroups.entries) {
+        if (!forwardRoles.contains(entry.key) &&
+            !backRoles.contains(entry.key) &&
+            !staffRoles.contains(entry.key)) {
+          backGroups.add(MemberGroup(
+            title: entry.key.toUpperCase(),
+            players: entry.value,
+          ));
+        }
       }
     }
 
