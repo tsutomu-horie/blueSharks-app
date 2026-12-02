@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -109,32 +110,56 @@ class SetWalpaperListView extends GetView {
                               itemCount: playerGroup.players.length,
                               itemBuilder: (context, playerIndex) {
                                 final player = playerGroup.players[playerIndex];
+                                final playerName =
+                                    '${player.playerNameKatakana ?? ''} ${player.title.rendered}'.trim();
+                                final isSelected = selectedPlayerLink.isNotEmpty &&
+                                    (UpdateWallpaperController.usesMemberProfiles &&
+                                            selectedPlayerName.trim().isNotEmpty
+                                        ? playerName == selectedPlayerName.trim()
+                                        : player.link == selectedPlayerLink);
                                 return Container(
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(8.r),
                                     border: Border.all(
-                                      color: (UpdateWallpaperController.usesMemberProfiles
-                                          ? selectedPlayerLink.isNotEmpty &&
-                                              player.title.rendered == selectedPlayerName.trim()
-                                          : player.link == selectedPlayerLink)
-                                      ? BrandColor.background
-                                      : Colors.white,
+                                      color: isSelected
+                                          ? BrandColor.background
+                                          : Colors.white,
                                       width: 5.0,
                                     )
                                   ),
                                   child: PlayerCardView(
-                                      UpdateWallpaperController.usesMemberProfiles
-                                          ? player.copyWith(link: player.custom_field
-                                                  ?.profile_image_1?.firstOrNull ?? '')
-                                          : player,
+                                      player,
                                       playerGroup.title,
                                       onSet,
                                       memberController.mediaProvider,
                                       true, (postImage, position) async {
-                                    final image = UpdateWallpaperController.usesMemberProfiles
-                                        ? await memberController.profileWallpaper(player)
-                                        : postImage;
-                                    if (image == null || !context.mounted ||
+                                    if (memberController.profileImageLoading.value) {
+                                      return;
+                                    }
+                                    var image = postImage;
+                                    if (UpdateWallpaperController.usesMemberProfiles) {
+                                      memberController.profileImageLoading.value = true;
+                                      try {
+                                        final preferred =
+                                            await memberController.profileWallpaper(player);
+                                        if (!context.mounted) return;
+                                        if (preferred.isNotEmpty && preferred != postImage) {
+                                          var imageFailed = false;
+                                          await precacheImage(
+                                            CachedNetworkImageProvider(preferred),
+                                            context,
+                                            onError: (_, _) => imageFailed = true,
+                                          ).timeout(
+                                            const Duration(seconds: 8),
+                                            onTimeout: () => imageFailed = true,
+                                          );
+                                          if (!imageFailed) image = preferred;
+                                        }
+                                      } finally {
+                                        memberController.profileImageLoading.value = false;
+                                      }
+                                    }
+                                    if (!context.mounted ||
                                         ModalRoute.of(context)?.isCurrent != true) {
                                       return;
                                     }
@@ -146,9 +171,7 @@ class SetWalpaperListView extends GetView {
                                       player.title.rendered,
                                       position,
                                       image,
-                                      image == selectedPlayerLink &&
-                                          (!UpdateWallpaperController.usesMemberProfiles ||
-                                              player.title.rendered == selectedPlayerName.trim()),
+                                      isSelected,
                                       onSet,
                                     );
                                   }),
