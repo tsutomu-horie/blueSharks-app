@@ -15,11 +15,12 @@ import 'package:koto_blue_sharks/utils/app_color.dart';
 
 class SetWalpaperListView extends GetView {
   const SetWalpaperListView(this.memberController,
-      {super.key, required this.isSetWallpaper, required this.selectedPlayerLink, this.onSet});
+      {super.key, required this.isSetWallpaper, required this.selectedPlayerLink, this.selectedPlayerName = '', this.onSet});
 
   final UpdateWallpaperController memberController;
   final bool isSetWallpaper;
   final String selectedPlayerLink;
+  final String selectedPlayerName;
   final Function(String, String)? onSet;
 
   @override
@@ -34,9 +35,11 @@ class SetWalpaperListView extends GetView {
             memberController.addGroupKey(group.categoryTitle);
           }
 
-          groupedPlayers = groupedPlayers
-              .where((group) => group.categoryTitle != LocaleKeys.staff.tr)
-              .toList();
+          if (!UpdateWallpaperController.usesMemberProfiles) {
+            groupedPlayers = groupedPlayers
+                .where((group) => group.categoryTitle != LocaleKeys.staff.tr)
+                .toList();
+          }
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,25 +113,42 @@ class SetWalpaperListView extends GetView {
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(8.r),
                                     border: Border.all(
-                                      color: player.link == selectedPlayerLink ? BrandColor.background : Colors.white,
+                                      color: (UpdateWallpaperController.usesMemberProfiles
+                                          ? selectedPlayerLink.isNotEmpty &&
+                                              player.title.rendered == selectedPlayerName.trim()
+                                          : player.link == selectedPlayerLink)
+                                      ? BrandColor.background
+                                      : Colors.white,
                                       width: 5.0,
                                     )
                                   ),
                                   child: PlayerCardView(
-                                      player,
+                                      UpdateWallpaperController.usesMemberProfiles
+                                          ? player.copyWith(link: player.custom_field
+                                                  ?.profile_image_1?.firstOrNull ?? '')
+                                          : player,
                                       playerGroup.title,
                                       onSet,
                                       memberController.mediaProvider,
-                                      true, (postImage, position) {
+                                      true, (postImage, position) async {
+                                    final image = UpdateWallpaperController.usesMemberProfiles
+                                        ? await memberController.profileWallpaper(player)
+                                        : postImage;
+                                    if (image == null || !context.mounted ||
+                                        ModalRoute.of(context)?.isCurrent != true) {
+                                      return;
+                                    }
                                     showSetWallpaper(
                                       memberController,
                                       context,
-                                      postImage,
+                                      image,
                                       player.playerNameKatakana ?? "",
                                       player.title.rendered,
                                       position,
-                                      player.link,
-                                      selectedPlayerLink,
+                                      image,
+                                      image == selectedPlayerLink &&
+                                          (!UpdateWallpaperController.usesMemberProfiles ||
+                                              player.title.rendered == selectedPlayerName.trim()),
                                       onSet,
                                     );
                                   }),
@@ -160,7 +180,7 @@ void showPlayerFilterBottomSheet(
     builder: (context) {
       return Container(
         padding: EdgeInsets.all(16.w),
-        height: 142.h,
+        height: (memberController.playerCategory.length == 3 ? 190 : 142).h,
         // Fixed height for the bottom sheet
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,9 +249,9 @@ void showSetWallpaper(
     String playerNameKanji,
     String playerPosition,
     String playerUrl,
-    String selectedUrl,
+    bool isSelected,
     Function(String, String)? onSet) {
-  print("show sheet $playerUrl, $selectedUrl");
+  final playerName = '$playerNameKatana $playerNameKanji'.trim();
   showModalBottomSheet(
     context: context,
     shape: RoundedRectangleBorder(
@@ -346,7 +366,7 @@ void showSetWallpaper(
                             ),
                       ),
                       onPressed: () {
-                        if (selectedUrl == playerUrl) {
+                        if (isSelected) {
                           if (onSet != null) {
                             onSet("", "");
                           }
@@ -356,7 +376,7 @@ void showSetWallpaper(
                         }
                       },
                       child: CustomTextView(
-                        selectedUrl == playerUrl ? LocaleKeys.unselect.tr : LocaleKeys.cancel.tr,
+                        isSelected ? LocaleKeys.unselect.tr : LocaleKeys.cancel.tr,
                         color: BrandColor.main,
                       ),
                     ),
@@ -376,11 +396,11 @@ void showSetWallpaper(
                       onPressed: () {
                         if (onSet != null) {
                           onSet(
-                              "$playerNameKatana $playerNameKanji", playerUrl);
+                              playerName, playerUrl);
                           Get.back();
                         } else {
                           Get.to(() => RegisterEmailScreen(
-                              playerUrl, "$playerNameKatana $playerNameKanji"));
+                              playerUrl, playerName));
                         }
                       },
                       child: CustomTextView(
