@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:shimmer/shimmer.dart';
 
 import 'package:get/get.dart';
 import 'package:koto_blue_sharks/app/data/models/member/member.dart';
@@ -317,23 +318,10 @@ void _showSetWallpaper(
                   border: Border.all(color: BorderColor.subtle, width: 1)),
               child: Row(
                 children: [
-                  image != ''
-                      ? SizedBox(
-                          width: 81.w,
-                          child: AspectRatio(
-                            aspectRatio: 3 / 4,
-                            child: CustomImageView(
-                              image: image,
-                              radius: 4.r,
-                              customFit: BoxFit.fitHeight,
-                            ),
-                          ))
-                      : Container(
-                          decoration: BoxDecoration(
-                            color: Colors.grey,
-                            borderRadius: BorderRadius.circular(4.r),
-                          ),
-                        ),
+                  _WallpaperConfirmationThumbnail(
+                    image: image,
+                    isResolving: isResolving,
+                  ),
                   SizedBox(
                     width: 12.w,
                   ),
@@ -467,6 +455,62 @@ void _showSetWallpaper(
     backgroundColor: Colors.white,
     builder: buildSheet,
   );
+}
+
+class _WallpaperConfirmationThumbnail extends StatelessWidget {
+  const _WallpaperConfirmationThumbnail({
+    required this.image,
+    required this.isResolving,
+  });
+
+  final String image;
+  final bool isResolving;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget thumbnail;
+    if (isResolving) {
+      thumbnail = Shimmer.fromColors(
+        key: const ValueKey('wallpaper-thumbnail-loading'),
+        baseColor: Colors.grey.shade300,
+        highlightColor: Colors.grey.shade100,
+        child: const ColoredBox(color: Colors.white),
+      );
+    } else if (image.isEmpty) {
+      thumbnail = const ColoredBox(
+        key: ValueKey('wallpaper-thumbnail-empty'),
+        color: Colors.grey,
+      );
+    } else {
+      thumbnail = CustomImageView(
+        key: ValueKey(image),
+        image: image,
+        radius: 0,
+        customFit: BoxFit.fitHeight,
+      );
+    }
+
+    return SizedBox(
+      width: 81.w,
+      child: AspectRatio(
+        aspectRatio: 3 / 4,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(4.r),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              fit: StackFit.expand,
+              children: [
+                ...previousChildren,
+                if (currentChild != null) currentChild,
+              ],
+            ),
+            child: thumbnail,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class FilterHeaderDelegate extends SliverPersistentHeaderDelegate {
