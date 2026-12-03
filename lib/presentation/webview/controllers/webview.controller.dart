@@ -1,9 +1,10 @@
 import 'package:get/get.dart';
 import 'package:koto_blue_sharks/app/services/analytics_service.dart';
-import 'package:koto_blue_sharks/utils/Constant.dart';
+import 'package:koto_blue_sharks/utils/app_environment.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class WebviewController extends GetxController {
+  static const _hostUrl = '${AppEnvironment.teamUrl}host/';
   late final WebViewController _controller;
   late final WebViewController _controllerHistory;
   late final WebViewController _controllerStadium;
@@ -17,7 +18,7 @@ class WebviewController extends GetxController {
 
   // Observable variables
   RxBool isLoading = false.obs;
-  RxString currentUrl = 'https://blue-sharks.jp/team/home/'.obs;
+  RxString currentUrl = _hostUrl.obs;
 
   @override
   void onInit() {
@@ -87,7 +88,7 @@ class WebviewController extends GetxController {
         ),
       );
 
-    controller.loadRequest(Uri.parse('${Constants.baseUrlWeb}/team/'));
+    controller.loadRequest(Uri.parse(AppEnvironment.teamUrl));
     _controller = controller;
   }
 
@@ -145,7 +146,7 @@ class WebviewController extends GetxController {
         ),
       );
 
-    controller.loadRequest(Uri.parse('${Constants.baseUrlWeb}/team/history'));
+    controller.loadRequest(Uri.parse('${AppEnvironment.teamUrl}history/'));
     _controllerHistory = controller;
   }
 
@@ -203,7 +204,7 @@ class WebviewController extends GetxController {
         ),
       );
 
-    controller.loadRequest(Uri.parse('${Constants.baseUrlWeb}/team/home'));
+    controller.loadRequest(Uri.parse(_hostUrl));
     _controllerStadium = controller;
   }
 
@@ -273,7 +274,7 @@ class WebviewController extends GetxController {
         ),
       );
 
-    controller.loadRequest(Uri.parse('${Constants.baseUrlWeb}/partner'));
+    controller.loadRequest(Uri.parse(AppEnvironment.partnerUrl));
     _controllerPartner = controller;
   }
 

@@ -11,17 +11,21 @@ import 'package:koto_blue_sharks/generated/locales.g.dart';
 import 'package:koto_blue_sharks/infrastructure/navigation/routes.dart';
 
 class UpdateWallpaperController extends GetxController {
-  UpdateWallpaperController({MemberProvider? memberProvider})
-      : _memberProvider = memberProvider ?? MemberProvider();
+  UpdateWallpaperController({
+    MemberProvider? memberProvider,
+    GalleryProvider? galleryProvider,
+  })  : _memberProvider = memberProvider ?? MemberProvider(),
+        apiProvider = galleryProvider ?? GalleryProvider();
 
   final selectedPosition = LocaleKeys.all_position.tr.obs;
-  final GalleryProvider apiProvider = GalleryProvider();
+  final GalleryProvider apiProvider;
   final RxList<CategorizedPlayerGroup> wallpaperList = RxList([]);
   final MediaProvider mediaProvider = MediaProvider();
   final isLoading = true.obs;
   final loadFailed = false.obs;
   final profileImageLoading = false.obs;
-  static const usesMemberProfiles = AppEnvironment.name == 'test';
+  static const usesMemberProfiles =
+      AppEnvironment.name == 'test' || AppEnvironment.usesProductionServices;
   final MemberProvider _memberProvider;
 
   static String _nameKey(String name) =>
@@ -92,8 +96,38 @@ class UpdateWallpaperController extends GetxController {
   // Store both original categories and processed player groups
   List<CategorizedPlayerGroup> _allPlayerGroups = [];
 
-  final List<String> playerCategory = [LocaleKeys.forward_short.tr, LocaleKeys.back_short.tr, if (usesMemberProfiles) LocaleKeys.staff.tr];
-  final List<String> playerCategoryFull = [LocaleKeys.forward.tr, LocaleKeys.back.tr, if (usesMemberProfiles) LocaleKeys.staff.tr];
+  Member? selectedWallpaper(String imageUrl, String name) {
+    if (imageUrl.isEmpty) return null;
+
+    final candidates = _allPlayerGroups
+        .where((group) =>
+            usesMemberProfiles ||
+            group.categoryTitle != LocaleKeys.staff.tr)
+        .expand((group) => group.playerGroups)
+        .expand((group) => group.players);
+    final urlMatches =
+        candidates.where((player) => player.link == imageUrl).take(2).toList();
+    if (urlMatches.isNotEmpty) return urlMatches.singleOrNull;
+
+    final nameKey = _nameKey(name);
+    if (!usesMemberProfiles || nameKey.isEmpty) return null;
+    return candidates.where((player) {
+      final displayName =
+          '${player.playerNameKatakana ?? ''} ${player.title.rendered}';
+      return _nameKey(displayName) == nameKey;
+    }).take(2).singleOrNull;
+  }
+
+  final List<String> playerCategory = [
+    LocaleKeys.forward_short.tr,
+    LocaleKeys.back_short.tr,
+    if (usesMemberProfiles) LocaleKeys.staff.tr,
+  ];
+  final List<String> playerCategoryFull = [
+    LocaleKeys.forward.tr,
+    LocaleKeys.back.tr,
+    if (usesMemberProfiles) LocaleKeys.staff.tr,
+  ];
 
   void addGroupKey(String identifier) {
     groupKeys.putIfAbsent(identifier, materialGlobal.GlobalKey.new);
