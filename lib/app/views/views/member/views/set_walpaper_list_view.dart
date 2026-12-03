@@ -24,6 +24,24 @@ class SetWalpaperListView extends GetView {
   final String selectedPlayerName;
   final Function(String, String)? onSet;
 
+  Future<String> _profileImageOrRegistered(
+    BuildContext context,
+    Member player,
+    String registeredImage,
+  ) async {
+    final preferred = await memberController.profileWallpaper(player);
+    if (!context.mounted || preferred.isEmpty || preferred == registeredImage) {
+      return registeredImage;
+    }
+    var imageFailed = false;
+    await precacheImage(
+      CachedNetworkImageProvider(preferred),
+      context,
+      onError: (_, __) => imageFailed = true,
+    );
+    return imageFailed ? registeredImage : preferred;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -31,6 +49,10 @@ class SetWalpaperListView extends GetView {
         Obx(() {
           List<CategorizedPlayerGroup> groupedPlayers =
               memberController.wallpaperList;
+          final selectedPlayer = memberController.selectedWallpaper(
+            selectedPlayerLink,
+            selectedPlayerName,
+          );
 
           for (var group in groupedPlayers) {
             memberController.addGroupKey(group.categoryTitle);
@@ -110,13 +132,7 @@ class SetWalpaperListView extends GetView {
                               itemCount: playerGroup.players.length,
                               itemBuilder: (context, playerIndex) {
                                 final player = playerGroup.players[playerIndex];
-                                final playerName =
-                                    '${player.playerNameKatakana ?? ''} ${player.title.rendered}'.trim();
-                                final isSelected = selectedPlayerLink.isNotEmpty &&
-                                    (UpdateWallpaperController.usesMemberProfiles &&
-                                            selectedPlayerName.trim().isNotEmpty
-                                        ? playerName == selectedPlayerName.trim()
-                                        : player.link == selectedPlayerLink);
+                                final isSelected = player == selectedPlayer;
                                 return Container(
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(8.r),
@@ -140,21 +156,16 @@ class SetWalpaperListView extends GetView {
                                     if (UpdateWallpaperController.usesMemberProfiles) {
                                       memberController.profileImageLoading.value = true;
                                       try {
-                                        final preferred =
-                                            await memberController.profileWallpaper(player);
-                                        if (!context.mounted) return;
-                                        if (preferred.isNotEmpty && preferred != postImage) {
-                                          var imageFailed = false;
-                                          await precacheImage(
-                                            CachedNetworkImageProvider(preferred),
-                                            context,
-                                            onError: (_, __) => imageFailed = true,
-                                          ).timeout(
-                                            const Duration(seconds: 8),
-                                            onTimeout: () => imageFailed = true,
-                                          );
-                                          if (!imageFailed) image = preferred;
-                                        }
+                                        image = await _profileImageOrRegistered(
+                                          context,
+                                          player,
+                                          postImage,
+                                        ).timeout(
+                                          const Duration(seconds: 8),
+                                          onTimeout: () => postImage,
+                                        );
+                                      } catch (_) {
+                                        // Fall back to the registered image.
                                       } finally {
                                         memberController.profileImageLoading.value = false;
                                       }
