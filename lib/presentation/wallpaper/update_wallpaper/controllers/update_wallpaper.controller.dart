@@ -23,7 +23,6 @@ class UpdateWallpaperController extends GetxController {
   final MediaProvider mediaProvider = MediaProvider();
   final isLoading = true.obs;
   final loadFailed = false.obs;
-  final profileImageLoading = false.obs;
   static const usesMemberProfiles =
       AppEnvironment.name == 'test' || AppEnvironment.usesProductionServices;
   final MemberProvider _memberProvider;
