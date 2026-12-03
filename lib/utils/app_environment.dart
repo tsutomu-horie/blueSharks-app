@@ -20,8 +20,9 @@ class AppEnvironment {
       : usesProductionServices
           ? 'https://app.blue-sharks.jp/api/mobile/v1/'
           : 'https://memodevelop.com/bluesharks_web/index.php/api/mobile/v1/';
-  // Website content is shared by production and test app environments.
-  static const websiteBaseUrl = 'https://blue-sharks.donati.jp';
+  static const websiteBaseUrl = usesProductionServices
+      ? 'https://blue-sharks.jp'
+      : 'https://blue-sharks.donati.jp';
   static const wordpressApiBaseUrl = '$websiteBaseUrl/wp-json/wp/v2/';
   static const webBaseUrl = usesProductionServices
       ? 'https://app.blue-sharks.jp/api/'
