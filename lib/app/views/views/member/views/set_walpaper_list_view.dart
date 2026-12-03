@@ -148,42 +148,28 @@ class SetWalpaperListView extends GetView {
                                       playerGroup.title,
                                       onSet,
                                       memberController.mediaProvider,
-                                      true, (postImage, position) async {
-                                    if (memberController.profileImageLoading.value) {
-                                      return;
-                                    }
-                                    var image = postImage;
-                                    if (UpdateWallpaperController.usesMemberProfiles) {
-                                      memberController.profileImageLoading.value = true;
-                                      try {
-                                        image = await _profileImageOrRegistered(
-                                          context,
-                                          player,
-                                          postImage,
-                                        ).timeout(
-                                          const Duration(seconds: 8),
-                                          onTimeout: () => postImage,
-                                        );
-                                      } catch (_) {
-                                        // Fall back to the registered image.
-                                      } finally {
-                                        memberController.profileImageLoading.value = false;
-                                      }
-                                    }
+                                      true, (postImage, position) {
                                     if (!context.mounted ||
                                         ModalRoute.of(context)?.isCurrent != true) {
                                       return;
                                     }
-                                    showSetWallpaper(
-                                      memberController,
+                                    _showSetWallpaper(
                                       context,
-                                      image,
-                                      player.playerNameKatakana ?? "",
+                                      postImage,
+                                      player.playerNameKatakana ?? '',
                                       player.title.rendered,
                                       position,
-                                      image,
                                       isSelected,
                                       onSet,
+                                      resolveImage:
+                                          UpdateWallpaperController.usesMemberProfiles
+                                              ? (sheetContext) =>
+                                                  _profileImageOrRegistered(
+                                                    sheetContext,
+                                                    player,
+                                                    postImage,
+                                                  )
+                                              : null,
                                     );
                                   }),
                                 );
@@ -275,24 +261,31 @@ void showPlayerFilterBottomSheet(
   );
 }
 
-void showSetWallpaper(
-    UpdateWallpaperController memberController,
-    BuildContext context,
-    String image,
-    String playerNameKatana,
-    String playerNameKanji,
-    String playerPosition,
-    String playerUrl,
-    bool isSelected,
-    Function(String, String)? onSet) {
+void _showSetWallpaper(
+  BuildContext context,
+  String registeredImage,
+  String playerNameKatana,
+  String playerNameKanji,
+  String playerPosition,
+  bool isSelected,
+  Function(String, String)? onSet, {
+  Future<String> Function(BuildContext)? resolveImage,
+}) {
   final playerName = '$playerNameKatana $playerNameKanji'.trim();
-  showModalBottomSheet(
-    context: context,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
-    ),
-    backgroundColor: Colors.white,
-    builder: (context) {
+  Future<String>? pendingImage;
+
+  Widget buildSheet(BuildContext sheetContext) {
+    pendingImage ??= resolveImage?.call(sheetContext).timeout(
+          const Duration(seconds: 8),
+          onTimeout: () => registeredImage,
+        );
+
+    Widget buildConfirmation(
+      BuildContext context,
+      AsyncSnapshot<String> snapshot,
+    ) {
+      final image = snapshot.data ?? registeredImage;
+      final isResolving = snapshot.connectionState == ConnectionState.waiting;
       return Container(
         padding: EdgeInsets.symmetric(horizontal: 16.w),
         height: 292.h, // Fixed height for the bottom sheet
@@ -427,20 +420,28 @@ void showSetWallpaper(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: BrandColor.main,
                       ),
-                      onPressed: () {
-                        if (onSet != null) {
-                          onSet(
-                              playerName, playerUrl);
-                          Get.back();
-                        } else {
-                          Get.to(() => RegisterEmailScreen(
-                              playerUrl, playerName));
-                        }
-                      },
-                      child: CustomTextView(
-                        LocaleKeys.confirm.tr,
-                        color: BrandColor.content,
-                      ),
+                      onPressed: isResolving
+                        ? null
+                        : () {
+                            if (onSet != null) {
+                              onSet(playerName, image);
+                              Get.back();
+                            } else {
+                              Get.to(() => RegisterEmailScreen(image, playerName));
+                            }
+                          },
+                    child: isResolving
+                        ? SizedBox.square(
+                            dimension: 20.r,
+                            child: const CircularProgressIndicator(
+                              strokeWidth: 2,
+                              semanticsLabel: '壁紙画像を読み込み中',
+                            ),
+                          )
+                        : CustomTextView(
+                            LocaleKeys.confirm.tr,
+                            color: BrandColor.content,
+                          ),
                     ),
                   ),
                 ),
@@ -449,7 +450,22 @@ void showSetWallpaper(
           ],
         ),
       );
-    },
+    }
+
+    return FutureBuilder<String>(
+      future: pendingImage,
+      initialData: registeredImage,
+      builder: buildConfirmation,
+    );
+  }
+
+  showModalBottomSheet<void>(
+    context: context,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+    ),
+    backgroundColor: Colors.white,
+    builder: buildSheet,
   );
 }
 
